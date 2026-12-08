@@ -44,39 +44,31 @@ def get_physical_memory():
         return None
 
 
-def get_vm_page_size():
-    """Read the VM page size from vm_stat output."""
+
+def get_vm_data():
+    """Collect VM page size and statistics from one vm_stat call."""
     output = run_command(["vm_stat"])
 
     if output is None:
-        return None
+        return None, {}
 
-    match = re.search(r"page size of (\d+) bytes", output)
-
-    if not match:
-        return None
-
-    return int(match.group(1))
-
-
-def get_vm_statistics():
-    """Collect and parse page statistics from vm_stat."""
-    output = run_command(["vm_stat"])
-
-    if output is None:
-        return {}
-
+    page_size = None
     statistics = {}
 
+    page_match = re.search(r"page size of (\d+) bytes", output)
+
+    if page_match:
+        page_size = int(page_match.group(1))
+
     for line in output.splitlines():
-        match = re.match(r"([^:]+):\s+([\d,]+)\.?", line)
+        match = re.match(r'([^:]+):\s+([\d,]+)\.?', line)
 
         if match:
             name = match.group(1).strip().strip('"')
             value = int(match.group(2).replace(",", ""))
             statistics[name] = value
 
-    return statistics
+    return page_size, statistics
 
 
 def get_swap_usage():
@@ -122,8 +114,7 @@ def get_kernel_pressure_level():
 
 def collect_memory_metrics():
     """Collect all available native macOS memory measurements."""
-    page_size = get_vm_page_size()
-    vm_statistics = get_vm_statistics()
+    page_size, vm_statistics = get_vm_data()
 
     return {
         "timestamp": datetime.now(timezone.utc).isoformat(),
