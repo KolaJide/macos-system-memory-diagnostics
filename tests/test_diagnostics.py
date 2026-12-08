@@ -1,9 +1,9 @@
-
 import unittest
 
 from app.diagnostics import (
     diagnose_fixed_threshold,
-    diagnose_multi_metric
+    diagnose_multi_metric,
+    diagnose_sustained_condition
 )
 
 
@@ -206,6 +206,97 @@ class TestMultiMetricDiagnostics(unittest.TestCase):
             result["indicators"]["signals_detected"],
             []
         )
+class TestSustainedConditionDiagnostics(unittest.TestCase):
+
+    def create_high_pressure_sample(self):
+        return {
+            "physical_memory_bytes": 8589934592,
+            "page_size_bytes": 16384,
+            "vm_statistics": {
+                "Pages stored in compressor": 120000
+            },
+            "swap": {
+                "total_bytes": 10737418240,
+                "used_bytes": 10000000000
+            }
+        }
+
+    def create_normal_sample(self):
+        return {
+            "physical_memory_bytes": 8589934592,
+            "page_size_bytes": 16384,
+            "vm_statistics": {
+                "Pages stored in compressor": 50000
+            },
+            "swap": {
+                "total_bytes": 10737418240,
+                "used_bytes": 5242880000
+            }
+        }
+
+    def test_three_consecutive_high_samples(self):
+        history = [
+            self.create_high_pressure_sample(),
+            self.create_high_pressure_sample(),
+            self.create_high_pressure_sample()
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertTrue(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+        self.assertEqual(len(result["warnings"]), 1)
+
+    def test_insufficient_high_samples(self):
+        history = [
+            self.create_high_pressure_sample(),
+            self.create_high_pressure_sample()
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertFalse(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+    def test_temporary_high_condition(self):
+        history = [
+            self.create_high_pressure_sample(),
+            self.create_normal_sample(),
+            self.create_high_pressure_sample()
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertFalse(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+    def test_missing_measurements(self):
+        history = [
+            {},
+            {},
+            {}
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertFalse(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+    def test_invalid_required_samples(self):
+        history = [
+            self.create_high_pressure_sample()
+        ]
+
+        with self.assertRaises(ValueError):
+            diagnose_sustained_condition(
+                history,
+                required_samples=0
+            )
 
 if __name__ == "__main__":
     unittest.main()

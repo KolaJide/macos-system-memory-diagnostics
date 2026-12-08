@@ -155,3 +155,114 @@ def diagnose_multi_metric(metrics):
         "warnings": warnings,
         "indicators": indicators
     }
+
+def diagnose_sustained_condition(history, required_samples=3):
+    """
+    Detect memory conditions that persist across consecutive samples.
+
+    Both compressed memory and swap utilisation must exceed
+    their experimental thresholds in every required sample.
+
+    History must be ordered from oldest to newest.
+    """
+
+    if (
+        not isinstance(required_samples, int)
+        or isinstance(required_samples, bool)
+        or required_samples < 1
+    ):
+        raise ValueError("required_samples must be a positive integer")
+
+    if not isinstance(history, (list, tuple)):
+        history = []
+
+    # Only evaluate the most recent required number of samples.
+    samples = history[-required_samples:]
+
+    sample_conditions = []
+
+    for metrics in samples:
+
+        if not isinstance(metrics, dict):
+            sample_conditions.append(False)
+            continue
+
+        vm_statistics = metrics.get("vm_statistics", {})
+        swap = metrics.get("swap")
+
+        if not isinstance(vm_statistics, dict):
+            vm_statistics = {}
+
+        if not isinstance(swap, dict):
+            swap = {}
+
+        physical_memory = metrics.get("physical_memory_bytes")
+        page_size = metrics.get("page_size_bytes")
+
+        compressed_pages = vm_statistics.get(
+            "Pages stored in compressor"
+        )
+
+        compressed_high = False
+        swap_high = False
+
+        # Check compressed memory.
+        if (
+            isinstance(physical_memory, (int, float))
+            and isinstance(page_size, (int, float))
+            and isinstance(compressed_pages, (int, float))
+            and physical_memory > 0
+            and page_size > 0
+            and compressed_pages >= 0
+        ):
+            compressed_percentage = (
+                compressed_pages * page_size / physical_memory
+            ) * 100
+
+            compressed_high = compressed_percentage >= 20
+
+        # Check swap utilisation.
+        total_bytes = swap.get("total_bytes")
+        used_bytes = swap.get("used_bytes")
+
+        if (
+            isinstance(total_bytes, (int, float))
+            and isinstance(used_bytes, (int, float))
+            and total_bytes > 0
+            and used_bytes >= 0
+        ):
+            swap_percentage = (used_bytes / total_bytes) * 100
+            swap_high = swap_percentage >= 90
+
+        # Both conditions must be true in this sample.
+        sample_conditions.append(
+            compressed_high and swap_high
+        )
+
+    qualifying_samples = sum(sample_conditions)
+
+    sustained = (
+        len(samples) == required_samples
+        and len(history) >= required_samples
+        and all(sample_conditions)
+    )
+
+    warnings = []
+
+    if sustained:
+        warnings.append(
+            "Sustained memory pressure indicators detected"
+        )
+
+    return {
+        "method": "sustained_condition",
+        "warnings": warnings,
+        "indicators": {
+            "required_samples": required_samples,
+            "evaluated_samples": len(samples),
+            "qualifying_samples": qualifying_samples,
+            "sample_conditions": sample_conditions,
+            "sustained_condition_detected": sustained
+        }
+    }
+
