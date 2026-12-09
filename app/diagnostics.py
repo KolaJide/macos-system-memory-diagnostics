@@ -27,7 +27,7 @@ def diagnose_fixed_threshold(metrics):
     page_size = metrics.get("page_size_bytes")
 
     compressed_pages = vm_statistics.get(
-        "Pages stored in compressor"
+        "Pages occupied by compressor"
     )
 
     if (
@@ -96,7 +96,7 @@ def diagnose_multi_metric(metrics):
     page_size = metrics.get("page_size_bytes")
 
     compressed_pages = vm_statistics.get(
-        "Pages stored in compressor"
+        "Pages occupied by compressor"
     )
 
     # Check compressed memory percentage.
@@ -200,7 +200,7 @@ def diagnose_sustained_condition(history, required_samples=3):
         page_size = metrics.get("page_size_bytes")
 
         compressed_pages = vm_statistics.get(
-            "Pages stored in compressor"
+            "Pages occupied by compressor"
         )
 
         compressed_high = False
@@ -239,6 +239,54 @@ def diagnose_sustained_condition(history, required_samples=3):
             compressed_high and swap_high
         )
 
+    # Calculate percentages for the most recent sample.
+    latest_compressed_percentage = None
+    latest_swap_percentage = None
+
+    if samples and isinstance(samples[-1], dict):
+        latest_metrics = samples[-1]
+        latest_vm = latest_metrics.get("vm_statistics", {})
+        latest_swap = latest_metrics.get("swap", {})
+
+        if not isinstance(latest_vm, dict):
+            latest_vm = {}
+
+        if not isinstance(latest_swap, dict):
+            latest_swap = {}
+
+        physical_memory = latest_metrics.get(
+            "physical_memory_bytes"
+        )
+        page_size = latest_metrics.get("page_size_bytes")
+        compressed_pages = latest_vm.get(
+            "Pages occupied by compressor"
+        )
+
+        if (
+            isinstance(physical_memory, (int, float))
+            and isinstance(page_size, (int, float))
+            and isinstance(compressed_pages, (int, float))
+            and physical_memory > 0
+            and page_size > 0
+            and compressed_pages >= 0
+        ):
+            latest_compressed_percentage = (
+                compressed_pages * page_size / physical_memory
+            ) * 100
+
+        total_bytes = latest_swap.get("total_bytes")
+        used_bytes = latest_swap.get("used_bytes")
+
+        if (
+            isinstance(total_bytes, (int, float))
+            and isinstance(used_bytes, (int, float))
+            and total_bytes > 0
+            and used_bytes >= 0
+        ):
+            latest_swap_percentage = (
+                used_bytes / total_bytes
+            ) * 100
+
     qualifying_samples = sum(sample_conditions)
 
     sustained = (
@@ -262,7 +310,9 @@ def diagnose_sustained_condition(history, required_samples=3):
             "evaluated_samples": len(samples),
             "qualifying_samples": qualifying_samples,
             "sample_conditions": sample_conditions,
-            "sustained_condition_detected": sustained
+            "sustained_condition_detected": sustained,
+            "compressed_memory_percentage": latest_compressed_percentage,
+            "swap_usage_percentage": latest_swap_percentage
         }
     }
 

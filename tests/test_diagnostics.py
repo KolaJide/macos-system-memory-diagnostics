@@ -14,7 +14,7 @@ class TestFixedThresholdDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 50000
+                "Pages occupied by compressor": 50000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -34,7 +34,7 @@ class TestFixedThresholdDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 120000
+                "Pages occupied by compressor": 120000
             },
             "swap": None,
             "kernel_pressure_level": None
@@ -72,7 +72,7 @@ class TestFixedThresholdDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 120000
+                "Pages occupied by compressor": 120000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -109,7 +109,7 @@ class TestMultiMetricDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 50000
+                "Pages occupied by compressor": 50000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -131,7 +131,7 @@ class TestMultiMetricDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 120000
+                "Pages occupied by compressor": 120000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -171,7 +171,7 @@ class TestMultiMetricDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 120000
+                "Pages occupied by compressor": 120000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -213,7 +213,7 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 120000
+                "Pages occupied by compressor": 120000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -226,7 +226,7 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
-                "Pages stored in compressor": 50000
+                "Pages occupied by compressor": 50000
             },
             "swap": {
                 "total_bytes": 10737418240,
@@ -248,6 +248,26 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
         )
 
         self.assertEqual(len(result["warnings"]), 1)
+
+    def test_latest_sample_percentages(self):
+        history = [
+            self.create_high_pressure_sample(),
+            self.create_high_pressure_sample(),
+            self.create_high_pressure_sample()
+        ]
+
+        result = diagnose_sustained_condition(history)
+        indicators = result["indicators"]
+
+        self.assertAlmostEqual(
+            indicators["compressed_memory_percentage"],
+            (120000 * 16384 / 8589934592) * 100
+        )
+
+        self.assertAlmostEqual(
+            indicators["swap_usage_percentage"],
+            (10000000000 / 10737418240) * 100
+        )
 
     def test_insufficient_high_samples(self):
         history = [
