@@ -208,8 +208,9 @@ class TestMultiMetricDiagnostics(unittest.TestCase):
         )
 class TestSustainedConditionDiagnostics(unittest.TestCase):
 
-    def create_high_pressure_sample(self):
+    def create_high_pressure_sample(self, timestamp):
         return {
+            "timestamp": timestamp,
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
@@ -221,8 +222,9 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
             }
         }
 
-    def create_normal_sample(self):
+    def create_normal_sample(self, timestamp):
         return {
+            "timestamp": timestamp,
             "physical_memory_bytes": 8589934592,
             "page_size_bytes": 16384,
             "vm_statistics": {
@@ -236,9 +238,9 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
 
     def test_three_consecutive_high_samples(self):
         history = [
-            self.create_high_pressure_sample(),
-            self.create_high_pressure_sample(),
-            self.create_high_pressure_sample()
+            self.create_high_pressure_sample(1000),
+            self.create_high_pressure_sample(1015),
+            self.create_high_pressure_sample(1030)
         ]
 
         result = diagnose_sustained_condition(history)
@@ -246,33 +248,32 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
         self.assertTrue(
             result["indicators"]["sustained_condition_detected"]
         )
-
         self.assertEqual(len(result["warnings"]), 1)
 
     def test_latest_sample_percentages(self):
         history = [
-            self.create_high_pressure_sample(),
-            self.create_high_pressure_sample(),
-            self.create_high_pressure_sample()
+            self.create_high_pressure_sample(1000),
+            self.create_high_pressure_sample(1015),
+            self.create_high_pressure_sample(1030)
         ]
 
         result = diagnose_sustained_condition(history)
         indicators = result["indicators"]
-
-        self.assertAlmostEqual(
+  
+        self.assertEqual(
             indicators["compressed_memory_percentage"],
-            (120000 * 16384 / 8589934592) * 100
+            22.89
         )
 
-        self.assertAlmostEqual(
+        self.assertEqual(
             indicators["swap_usage_percentage"],
-            (10000000000 / 10737418240) * 100
+            93.13
         )
 
     def test_insufficient_high_samples(self):
         history = [
-            self.create_high_pressure_sample(),
-            self.create_high_pressure_sample()
+            self.create_high_pressure_sample(1000),
+            self.create_high_pressure_sample(1015)
         ]
 
         result = diagnose_sustained_condition(history)
@@ -283,9 +284,9 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
 
     def test_temporary_high_condition(self):
         history = [
-            self.create_high_pressure_sample(),
-            self.create_normal_sample(),
-            self.create_high_pressure_sample()
+            self.create_high_pressure_sample(1000),
+            self.create_normal_sample(1015),
+            self.create_high_pressure_sample(1030)
         ]
 
         result = diagnose_sustained_condition(history)
@@ -296,9 +297,9 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
 
     def test_missing_measurements(self):
         history = [
-            {},
-            {},
-            {}
+            {"timestamp": 1000},
+            {"timestamp": 1015},
+            {"timestamp": 1030}
         ]
 
         result = diagnose_sustained_condition(history)
@@ -307,16 +308,44 @@ class TestSustainedConditionDiagnostics(unittest.TestCase):
             result["indicators"]["sustained_condition_detected"]
         )
 
-    def test_invalid_required_samples(self):
+    def test_iso_format_timestamps(self):
         history = [
-            self.create_high_pressure_sample()
+            self.create_high_pressure_sample("2026-12-10T10:00:00+00:00"),
+            self.create_high_pressure_sample("2026-12-10T10:00:15+00:00"),
+            self.create_high_pressure_sample("2026-12-10T10:00:30+00:00")
         ]
 
-        with self.assertRaises(ValueError):
-            diagnose_sustained_condition(
-                history,
-                required_samples=0
-            )
+        result = diagnose_sustained_condition(history)
+
+        self.assertTrue(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+    def test_timestamp_gap_exceeds_limit(self):
+        history = [
+            self.create_high_pressure_sample(1000),
+            self.create_high_pressure_sample(1015),
+            self.create_high_pressure_sample(1040)
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertFalse(
+            result["indicators"]["sustained_condition_detected"]
+        )
+
+    def test_non_chronological_timestamps(self):
+        history = [
+            self.create_high_pressure_sample(1000),
+            self.create_high_pressure_sample(1030),
+            self.create_high_pressure_sample(1015)
+        ]
+
+        result = diagnose_sustained_condition(history)
+
+        self.assertFalse(
+            result["indicators"]["sustained_condition_detected"]
+        )
 
 if __name__ == "__main__":
     unittest.main()

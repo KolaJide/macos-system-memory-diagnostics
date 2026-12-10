@@ -7,6 +7,9 @@ for investigating macOS memory pressure.
 """
 
 
+from datetime import datetime
+
+
 def diagnose_fixed_threshold(metrics):
     """
     Evaluate memory measurements using fixed thresholds.
@@ -156,7 +159,12 @@ def diagnose_multi_metric(metrics):
         "indicators": indicators
     }
 
-def diagnose_sustained_condition(history, required_samples=3):
+
+def diagnose_sustained_condition(
+    history,
+    required_samples=3,
+    max_sample_gap_seconds=20
+):
     """
     Detect memory conditions that persist across consecutive samples.
 
@@ -164,6 +172,8 @@ def diagnose_sustained_condition(history, required_samples=3):
     their experimental thresholds in every required sample.
 
     History must be ordered from oldest to newest.
+    Samples must contain numeric Unix timestamps.
+    Consecutive samples must not exceed the maximum time gap.
     """
 
     if (
@@ -173,22 +183,46 @@ def diagnose_sustained_condition(history, required_samples=3):
     ):
         raise ValueError("required_samples must be a positive integer")
 
+    if (
+        not isinstance(max_sample_gap_seconds, (int, float))
+        or isinstance(max_sample_gap_seconds, bool)
+        or max_sample_gap_seconds <= 0
+    ):
+        raise ValueError("max_sample_gap_seconds must be positive")
+
     if not isinstance(history, (list, tuple)):
         history = []
 
-    # Only evaluate the most recent required number of samples.
     samples = history[-required_samples:]
-
     sample_conditions = []
+    timestamps = []
 
     for metrics in samples:
 
         if not isinstance(metrics, dict):
             sample_conditions.append(False)
+            timestamps.append(None)
             continue
 
+        timestamp = metrics.get("timestamp")
+
+        if isinstance(timestamp, str):
+            try:
+                timestamp = datetime.fromisoformat(
+                    timestamp.replace("Z", "+00:00")
+                ).timestamp()
+            except (ValueError, OverflowError, OSError):
+                timestamp = None
+        elif (
+            not isinstance(timestamp, (int, float))
+            or isinstance(timestamp, bool)
+        ):
+            timestamp = None
+
+        timestamps.append(timestamp)
+
         vm_statistics = metrics.get("vm_statistics", {})
-        swap = metrics.get("swap")
+        swap = metrics.get("swap", {})
 
         if not isinstance(vm_statistics, dict):
             vm_statistics = {}
@@ -198,7 +232,6 @@ def diagnose_sustained_condition(history, required_samples=3):
 
         physical_memory = metrics.get("physical_memory_bytes")
         page_size = metrics.get("page_size_bytes")
-
         compressed_pages = vm_statistics.get(
             "Pages occupied by compressor"
         )
@@ -206,11 +239,13 @@ def diagnose_sustained_condition(history, required_samples=3):
         compressed_high = False
         swap_high = False
 
-        # Check compressed memory.
         if (
             isinstance(physical_memory, (int, float))
+            and not isinstance(physical_memory, bool)
             and isinstance(page_size, (int, float))
+            and not isinstance(page_size, bool)
             and isinstance(compressed_pages, (int, float))
+            and not isinstance(compressed_pages, bool)
             and physical_memory > 0
             and page_size > 0
             and compressed_pages >= 0
@@ -221,32 +256,54 @@ def diagnose_sustained_condition(history, required_samples=3):
 
             compressed_high = compressed_percentage >= 20
 
-        # Check swap utilisation.
         total_bytes = swap.get("total_bytes")
         used_bytes = swap.get("used_bytes")
 
         if (
             isinstance(total_bytes, (int, float))
+            and not isinstance(total_bytes, bool)
             and isinstance(used_bytes, (int, float))
+            and not isinstance(used_bytes, bool)
             and total_bytes > 0
-            and used_bytes >= 0
+            and 0 <= used_bytes <= total_bytes
         ):
             swap_percentage = (used_bytes / total_bytes) * 100
             swap_high = swap_percentage >= 90
 
-        # Both conditions must be true in this sample.
         sample_conditions.append(
             compressed_high and swap_high
         )
 
-    # Calculate percentages for the most recent sample.
+    # Check whether all consecutive timestamps are valid and close enough.
+    valid_time_sequence = (
+        len(timestamps) == required_samples
+        and all(timestamp is not None for timestamp in timestamps)
+    )
+
+    time_gaps = []
+
+    if valid_time_sequence:
+        for previous, current in zip(timestamps, timestamps[1:]):
+            gap = current - previous
+            time_gaps.append(gap)
+
+            if gap <= 0 or gap > max_sample_gap_seconds:
+                valid_time_sequence = False
+
+    sustained = (
+        len(samples) == required_samples
+        and len(history) >= required_samples
+        and all(sample_conditions)
+        and valid_time_sequence
+    )
+
     latest_compressed_percentage = None
     latest_swap_percentage = None
 
     if samples and isinstance(samples[-1], dict):
-        latest_metrics = samples[-1]
-        latest_vm = latest_metrics.get("vm_statistics", {})
-        latest_swap = latest_metrics.get("swap", {})
+        latest = samples[-1]
+        latest_vm = latest.get("vm_statistics", {})
+        latest_swap = latest.get("swap", {})
 
         if not isinstance(latest_vm, dict):
             latest_vm = {}
@@ -254,46 +311,45 @@ def diagnose_sustained_condition(history, required_samples=3):
         if not isinstance(latest_swap, dict):
             latest_swap = {}
 
-        physical_memory = latest_metrics.get(
-            "physical_memory_bytes"
-        )
-        page_size = latest_metrics.get("page_size_bytes")
+        physical_memory = latest.get("physical_memory_bytes")
+        page_size = latest.get("page_size_bytes")
         compressed_pages = latest_vm.get(
             "Pages occupied by compressor"
         )
 
         if (
             isinstance(physical_memory, (int, float))
+            and not isinstance(physical_memory, bool)
             and isinstance(page_size, (int, float))
+            and not isinstance(page_size, bool)
             and isinstance(compressed_pages, (int, float))
+            and not isinstance(compressed_pages, bool)
             and physical_memory > 0
             and page_size > 0
             and compressed_pages >= 0
         ):
-            latest_compressed_percentage = (
-                compressed_pages * page_size / physical_memory
-            ) * 100
+            latest_compressed_percentage = round(
+                compressed_pages * page_size / physical_memory * 100,
+                2
+            )
 
         total_bytes = latest_swap.get("total_bytes")
         used_bytes = latest_swap.get("used_bytes")
 
         if (
             isinstance(total_bytes, (int, float))
+            and not isinstance(total_bytes, bool)
             and isinstance(used_bytes, (int, float))
+            and not isinstance(used_bytes, bool)
             and total_bytes > 0
-            and used_bytes >= 0
+            and 0 <= used_bytes <= total_bytes
         ):
-            latest_swap_percentage = (
-                used_bytes / total_bytes
-            ) * 100
+            latest_swap_percentage = round(
+                used_bytes / total_bytes * 100,
+                2
+            )
 
     qualifying_samples = sum(sample_conditions)
-
-    sustained = (
-        len(samples) == required_samples
-        and len(history) >= required_samples
-        and all(sample_conditions)
-    )
 
     warnings = []
 
@@ -310,9 +366,10 @@ def diagnose_sustained_condition(history, required_samples=3):
             "evaluated_samples": len(samples),
             "qualifying_samples": qualifying_samples,
             "sample_conditions": sample_conditions,
+            "time_gaps_seconds": time_gaps,
+            "valid_time_sequence": valid_time_sequence,
             "sustained_condition_detected": sustained,
             "compressed_memory_percentage": latest_compressed_percentage,
             "swap_usage_percentage": latest_swap_percentage
         }
     }
-

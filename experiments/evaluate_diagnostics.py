@@ -88,8 +88,13 @@ def evaluate():
         history = []
 
         for sample_number, sample in enumerate(scenario["samples"], start=1):
-            history.append(sample)
             elapsed_seconds = (sample_number - 1) * SAMPLE_INTERVAL_SECONDS
+
+            sample["timestamp"] = (
+                1000000000 + elapsed_seconds
+            )
+
+            history.append(sample)
 
             results = {
                 "fixed_threshold": diagnose_fixed_threshold(sample),
