@@ -2,7 +2,7 @@
 
 ## 1. Project Overview
 
-This project focuses on the development and performance optimisation of a system memory diagnostics application for Apple Silicon macOS systems.
+This project focuses on the development and performance optimization of a system memory diagnostics application for Apple Silicon macOS systems.
 
 The application collects native macOS memory statistics, analyses memory conditions using multiple diagnostic algorithms, and exposes monitoring metrics through a Prometheus-compatible HTTP endpoint.
 
@@ -19,7 +19,7 @@ The main objectives are to:
 - Implement and compare fixed-threshold, multi-metric correlation, and sustained-condition diagnostic algorithms.
 - Evaluate diagnostic behaviour using controlled simulated memory scenarios.
 - Measure the application's CPU usage, memory consumption, and metrics endpoint response time.
-- Integrate Prometheus and Grafana for monitoring and visualisation.
+- Integrate Prometheus and Grafana for monitoring and visualization.
 - Evaluate the reliability, efficiency, and limitations of the resulting application.
 
 ## 3. System Architecture
@@ -35,7 +35,7 @@ The application follows a modular architecture consisting of four main component
 
 3. **Metrics Exporter:** Exposes collected memory statistics and diagnostic results through an HTTP endpoint compatible with Prometheus.
 
-4. **Monitoring and Visualisation:** Prometheus scrapes and stores application metrics, while Grafana displays the information through a monitoring dashboard.
+4. **Monitoring and Visualization:** Prometheus scrapes and stores application metrics, while Grafana displays the information through a monitoring dashboard.
 
 ### Data Flow
 
@@ -79,7 +79,7 @@ The memory collector uses the following system utilities:
 
 - `vm_stat` — virtual memory statistics.
 - `memory_pressure` — macOS memory pressure information.
-- `sysctl vm.swapusage` — swap capacity and utilisation.
+- `sysctl vm.swapusage` — swap capacity and utilization.
 - `sysctl -n hw.memsize` — physical memory capacity.
 - `sysctl kern.memorystatus_vm_pressure_level` — raw kernel memory pressure value.
 
@@ -89,23 +89,23 @@ The application implements three diagnostic methods to evaluate potential memory
 
 ### 5.1 Fixed-Threshold Detection
 
-This method evaluates compressed memory and swap utilisation independently.
+This method evaluates compressed memory and swap utilization independently.
 
 The current experimental thresholds are:
 
 - Compressed memory: 20% or higher.
-- Swap utilisation: 90% or higher.
+- Swap utilization: 90% or higher.
 
 A warning is generated when either threshold is exceeded.
 
 ### 5.2 Multi-Metric Correlation
 
-This method evaluates compressed memory and swap utilisation together.
+This method evaluates compressed memory and swap utilization together.
 
 A warning is generated only when both indicators exceed their configured thresholds:
 
 - Compressed memory of 20% or higher.
-- Swap utilisation of 90% or higher.
+- Swap utilization of 90% or higher.
 
 This approach reduces warnings caused by isolated indicators.
 
@@ -224,7 +224,7 @@ The project dashboard is titled:
 
 `macOS Memory Diagnostics`
 
-It includes six panels covering diagnostic warnings, swap utilisation, compressed memory, physical memory, sustained-condition detection, and qualifying samples.
+It includes six panels covering diagnostic warnings, swap utilization, compressed memory, physical memory, sustained-condition detection, and qualifying samples.
 
 ### 7.4 Stop the Monitoring Services
 
@@ -244,7 +244,7 @@ The diagnostic algorithms were evaluated using five simulated memory scenarios:
 
 1. Normal memory conditions.
 2. High compressed memory only.
-3. High swap utilisation only.
+3. High swap utilization only.
 4. Transient memory pressure spike.
 5. Sustained memory pressure condition.
 
@@ -323,7 +323,7 @@ Potential future development includes:
 
 ## 11. Project Structure
 
-The repository is organised into the following main directories and files:
+The repository is organized into the following main directories and files:
 
 ```text
 macos-system-memory-diagnostics/
