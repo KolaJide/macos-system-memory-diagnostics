@@ -1,4 +1,4 @@
-# Development and Performance Optimisation of a System Memory Diagnostics Application
+# Development and Performance Optimization of a System Memory Diagnostics Application
 
 ## 1. Project Overview
 
