@@ -68,7 +68,7 @@ The project uses the following technologies:
 | psutil | Supplementary system and process monitoring |
 | macOS system utilities | Native memory information collection |
 | Prometheus | Metrics collection and storage |
-| Grafana | Monitoring dashboard and visualisation |
+| Grafana | Monitoring dashboard and visualization |
 | Docker Desktop | Containerised monitoring infrastructure |
 | Git and GitHub | Version control and project management |
 | Python unittest | Automated testing |
